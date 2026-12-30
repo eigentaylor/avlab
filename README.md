@@ -62,6 +62,7 @@ http://localhost:8000/
 - Use the candidate add/remove controls to switch between 2, 3, and 4 candidates.
 - Use the strategy and simulation panels to compare how outcomes shift under different assumptions.
 - Use "Copy URL" to share the exact current scenario.
+- Use "Copy ABIF" in the Voter Rankings panel to copy the ballots in [ABIF](https://electowiki.org/wiki/ABIF) format (1,000 voters in 1D, 10,000 in 2D).
 
 ## URL parameters
 
