@@ -791,6 +791,31 @@ function VotingAnalysis() {
         ).join('>');
     };
 
+    // Candidate name as an ABIF token: bare if it is a simple identifier, otherwise [bracketed].
+    // Blank or duplicate labels fall back to the candidate ID so ballots stay unambiguous.
+    const getAbifToken = (candId) => {
+        const clean = (id) => getLabel(id).replace(/[\[\]]/g, '').trim();
+        const label = clean(candId);
+        const isDuplicate = Object.keys(candidates).some(id => id !== candId && clean(id) === label);
+        if (!label || isDuplicate) return candId;
+        return /^[A-Za-z][A-Za-z0-9_-]*$/.test(label) ? label : `[${label}]`;
+    };
+
+    // Voter rankings as ABIF ballot lines, e.g. "255:D>C>B>A" (https://electowiki.org/wiki/ABIF).
+    // ABIF counts are integers. These electorate sizes make them exact: 1D positions snap to 0.01, so
+    // midpoints are multiples of 1/200; 2D proportions come from a 100x100 grid of voters.
+    const rankingsToAbif = () => {
+        const totalVoters = dimensionMode === '1d' ? 1000 : 10000;
+        return voterRankings
+            .map(v => ({ ranking: v.ranking, count: Math.round(v.proportion * totalVoters) }))
+            .filter(v => v.count > 0)
+            .sort((a, b) => b.count - a.count)
+            .map(v => `${v.count}:${v.ranking.split('>').map(group =>
+                group.split('=').map(getAbifToken).join('=')
+            ).join('>')}`)
+            .join('\n');
+    };
+
     // Convert ranking to use first letter only (for compact display in regions)
     const formatRankingCompact = (ranking) => {
         return ranking.split('>').map(group =>
@@ -1030,6 +1055,7 @@ function VotingAnalysis() {
 
     // Copy-to-clipboard feedback state
     const [copyStatus, setCopyStatus] = useState('');
+    const [abifCopyStatus, setAbifCopyStatus] = useState('');
 
     // Sincere threshold simulation - generates voters and computes results
     const sincereThresholdResults = useMemo(() => {
@@ -1798,14 +1824,13 @@ function VotingAnalysis() {
         setCurrentStep(0);
     };
 
-    const copyUrlToClipboard = async () => {
+    const copyTextToClipboard = async (text, setStatus) => {
         try {
-            const url = window.location.href;
             if (navigator.clipboard && navigator.clipboard.writeText) {
-                await navigator.clipboard.writeText(url);
+                await navigator.clipboard.writeText(text);
             } else {
                 const ta = document.createElement('textarea');
-                ta.value = url;
+                ta.value = text;
                 ta.style.position = 'fixed';
                 ta.style.left = '-9999px';
                 document.body.appendChild(ta);
@@ -1813,14 +1838,17 @@ function VotingAnalysis() {
                 document.execCommand('copy');
                 document.body.removeChild(ta);
             }
-            setCopyStatus('Copied!');
-            setTimeout(() => setCopyStatus(''), 2000);
+            setStatus('Copied!');
         } catch (err) {
             console.warn('Copy failed', err);
-            setCopyStatus('Failed');
-            setTimeout(() => setCopyStatus(''), 2000);
+            setStatus('Failed');
         }
+        setTimeout(() => setStatus(''), 2000);
     };
+
+    const copyUrlToClipboard = () => copyTextToClipboard(window.location.href, setCopyStatus);
+
+    const copyAbifToClipboard = () => copyTextToClipboard(rankingsToAbif(), setAbifCopyStatus);
 
     const resetToDefaults = () => {
         // Reset all state to defaults
@@ -2460,7 +2488,17 @@ function VotingAnalysis() {
             </div>
 
             <div style={{ backgroundColor: '#78350f', padding: '15px', borderRadius: '8px', marginBottom: '20px', border: '1px solid #f59e0b' }}>
-                <h3 style={{ fontSize: '16px', fontWeight: 'bold', marginBottom: '10px', color: '#fde68a' }}>Voter Rankings</h3>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center', marginBottom: '10px' }}>
+                    <h3 style={{ fontSize: '16px', fontWeight: 'bold', margin: 0, color: '#fde68a' }}>Voter Rankings</h3>
+                    <button
+                        onClick={copyAbifToClipboard}
+                        title="Copy rankings as ABIF ballot lines (count:A>B>C)"
+                        style={{ padding: '4px 10px', borderRadius: '6px', backgroundColor: '#451a03', border: '1px solid #f59e0b', color: '#fde68a', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}
+                    >
+                        Copy ABIF
+                    </button>
+                    <span role="status" style={{ color: '#fde68a', fontSize: '12px' }}>{abifCopyStatus}</span>
+                </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px' }}>
                     {voterRankings.sort((a, b) => b.proportion - a.proportion).map(v => {
                         // Format intervals for display
